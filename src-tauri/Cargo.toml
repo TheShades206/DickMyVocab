@@ -1,6 +1,6 @@
 [package]
 name = "dickmyvocab"
-version = "0.1.0"
+version = "0.2.0"
 description = "DickMyVocab - Từ điển song ngữ Anh <-> Việt theo ngữ cảnh"
 authors = ["DickMyVocab"]
 edition = "2021"

@@ -4,6 +4,7 @@ import { api, speakViaWebSpeech } from "../lib/api";
 import {
   DOMAIN_LABELS_VI,
   type EntryDetail,
+  type FontSizeOption,
   type OnlineEnrichment,
   type SenseItem,
 } from "../types/dictionary";
@@ -11,7 +12,7 @@ import {
 interface Props {
   entry: EntryDetail;
   enrichment: OnlineEnrichment | null;
-  fontSize: "small" | "medium" | "large";
+  fontSize: FontSizeOption;
   onToggleBookmark: () => void;
   onCrossLookup: (word: string) => void;
 }
@@ -103,6 +104,8 @@ export function EntrySpecimenSheet({
       ? "text-[13px] leading-5"
       : fontSize === "large"
       ? "text-[16px] leading-7"
+      : fontSize === "xlarge"
+      ? "text-[18px] leading-8"
       : "text-[14.5px] leading-6";
 
   return (

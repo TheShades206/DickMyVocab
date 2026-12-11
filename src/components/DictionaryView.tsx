@@ -12,6 +12,7 @@ import {
   type DictionaryStats,
   type DirectionMode,
   type EntryDetail,
+  type FontSizeOption,
   type HistoryItem,
   type OnlineEnrichment,
   type SearchHit,
@@ -21,8 +22,9 @@ import { EntrySpecimenSheet } from "./EntrySpecimenSheet";
 
 interface Props {
   stats: DictionaryStats | null;
-  fontSize: "small" | "medium" | "large";
+  fontSize: FontSizeOption;
   onlineEnrichment: boolean;
+  offlineMode: boolean;
   externalWordTrigger: string | null;
   onConsumeExternalWord: () => void;
 }
@@ -39,6 +41,7 @@ export function DictionaryView({
   stats,
   fontSize,
   onlineEnrichment,
+  offlineMode,
   externalWordTrigger,
   onConsumeExternalWord,
 }: Props) {
@@ -137,7 +140,12 @@ export function DictionaryView({
         loadHistory();
       }
 
-      if (onlineEnrichment && detail.direction === "en_vi" && !detail.word.includes(" ")) {
+      if (
+        !offlineMode &&
+        onlineEnrichment &&
+        detail.direction === "en_vi" &&
+        !detail.word.includes(" ")
+      ) {
         api
           .enrichEntry(detail.word, detail.direction)
           .then((enr) => setEnrichment(enr))

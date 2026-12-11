@@ -8,6 +8,7 @@ pub async fn get_or_fetch_audio_base64(
     client: &reqwest::Client,
     audio_dir: &Path,
     audio_url: &str,
+    offline_only: bool,
 ) -> Result<String> {
     let mut hasher = Sha256::new();
     hasher.update(audio_url.as_bytes());
@@ -17,6 +18,9 @@ pub async fn get_or_fetch_audio_base64(
     let bytes = if cache_path.exists() {
         std::fs::read(&cache_path)?
     } else {
+        if offline_only {
+            anyhow::bail!("offline_no_cache");
+        }
         let resp = client
             .get(audio_url)
             .timeout(std::time::Duration::from_secs(6))

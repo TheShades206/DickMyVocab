@@ -150,13 +150,20 @@ export interface BookmarkItem {
   created_at: string;
 }
 
+export type FontSizeOption = "small" | "medium" | "large" | "xlarge";
+
 export interface AppSettings {
   theme: "light" | "dark";
-  font_size: "small" | "medium" | "large";
+  font_size: FontSizeOption;
   online_enrichment: boolean;
   quick_shortcut: string;
   default_context: ContextMode;
   auto_check_updates: boolean;
+  offline_mode: boolean;
+  ui_scale: number;
+  sidebar_expanded: boolean;
+  show_changelog_on_launch: boolean;
+  last_seen_changelog_version: string;
 }
 
 export interface UpdateInfo {

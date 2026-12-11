@@ -4,7 +4,7 @@ use rusqlite::params;
 use serde::Deserialize;
 use std::sync::Arc;
 
-use crate::db::AppState;
+use crate::db::{is_offline_mode, AppState};
 use crate::lang::resolve_direction;
 use crate::models::{
     ContextComparisonItem, ContextMode, Direction, DirectionMode, TranslateResult,
@@ -72,8 +72,10 @@ pub async fn translate_with_context(
         (dir, ctx, terms)
     };
 
-    // 2. Kiểm tra cache cục bộ
-    {
+    let force_offline = is_offline_mode(state);
+
+    // 2. Kiểm tra cache cục bộ (chỉ dùng khi đang Online)
+    if !force_offline {
         let user_guard = state.user_conn.lock().unwrap();
         if let Ok(cached_json) = user_guard.query_row(
             "SELECT result_json FROM translation_cache WHERE source_text = ?1 AND direction = ?2 AND context_mode = ?3 LIMIT 1",
@@ -88,24 +90,41 @@ pub async fn translate_with_context(
         }
     }
 
-    // 3. Gọi song song nguồn dịch miễn phí (Google Dict Client + Context Frame & MyMemory)
-    let (raw_opt, engine_used) =
-        fetch_online_translation(&state.http_client, trimmed, direction, resolved_ctx).await;
-
-    let (raw_text, is_offline, final_engine) = match raw_opt {
-        Some(t) if !t.trim().is_empty() => (t, false, engine_used),
-        _ => {
-            let dict_guard = state.dict_conn.lock().unwrap();
-            let offline_txt = match dict_guard.as_ref() {
-                Some(conn) => context_engine::offline_context_translate(
-                    trimmed,
-                    direction,
-                    resolved_ctx,
-                    conn,
-                ),
-                None => trimmed.to_string(),
-            };
-            (offline_txt, true, "OfflineContextEngine".to_string())
+    // 3. Nếu đang bật Offline hoàn toàn thì dịch thẳng cục bộ, không gọi mạng
+    let (raw_text, is_offline, final_engine) = if force_offline {
+        let dict_guard = state.dict_conn.lock().unwrap();
+        let offline_txt = match dict_guard.as_ref() {
+            Some(conn) => context_engine::offline_context_translate(
+                trimmed,
+                direction,
+                resolved_ctx,
+                conn,
+            ),
+            None => trimmed.to_string(),
+        };
+        (
+            offline_txt,
+            true,
+            "OfflineContextEngine (Offline Mode)".to_string(),
+        )
+    } else {
+        let (raw_opt, engine_used) =
+            fetch_online_translation(&state.http_client, trimmed, direction, resolved_ctx).await;
+        match raw_opt {
+            Some(t) if !t.trim().is_empty() => (t, false, engine_used),
+            _ => {
+                let dict_guard = state.dict_conn.lock().unwrap();
+                let offline_txt = match dict_guard.as_ref() {
+                    Some(conn) => context_engine::offline_context_translate(
+                        trimmed,
+                        direction,
+                        resolved_ctx,
+                        conn,
+                    ),
+                    None => trimmed.to_string(),
+                };
+                (offline_txt, true, "OfflineContextEngine".to_string())
+            }
         }
     };
 
@@ -119,7 +138,9 @@ pub async fn translate_with_context(
             &sensitive_terms,
         );
 
-    if is_offline {
+    if force_offline {
+        register_notes.push("Đang bật chế độ Offline hoàn toàn — dịch bằng kho từ điển cục bộ".to_string());
+    } else if is_offline {
         register_notes.push("Đang dịch bằng bộ từ điển ngữ cảnh Offline (không có kết nối mạng)".to_string());
     }
 

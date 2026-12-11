@@ -249,6 +249,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_ui_scale() -> u16 {
+    100
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AppSettings {
     pub theme: String,
@@ -258,6 +262,16 @@ pub struct AppSettings {
     pub default_context: String,
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
+    #[serde(default)]
+    pub offline_mode: bool,
+    #[serde(default = "default_ui_scale")]
+    pub ui_scale: u16,
+    #[serde(default)]
+    pub sidebar_expanded: bool,
+    #[serde(default = "default_true")]
+    pub show_changelog_on_launch: bool,
+    #[serde(default)]
+    pub last_seen_changelog_version: String,
 }
 
 impl Default for AppSettings {
@@ -269,6 +283,11 @@ impl Default for AppSettings {
             quick_shortcut: "CommandOrControl+Shift+D".to_string(),
             default_context: "auto".to_string(),
             auto_check_updates: true,
+            offline_mode: false,
+            ui_scale: 100,
+            sidebar_expanded: false,
+            show_changelog_on_launch: true,
+            last_seen_changelog_version: String::new(),
         }
     }
 }

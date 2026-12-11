@@ -284,6 +284,15 @@ pub fn load_settings(conn: &Connection) -> AppSettings {
             "quick_shortcut" => settings.quick_shortcut = row.1,
             "default_context" => settings.default_context = row.1,
             "auto_check_updates" => settings.auto_check_updates = row.1 != "false",
+            "offline_mode" => settings.offline_mode = row.1 == "true",
+            "ui_scale" => {
+                if let Ok(v) = row.1.parse::<u16>() {
+                    settings.ui_scale = v.clamp(85, 130);
+                }
+            }
+            "sidebar_expanded" => settings.sidebar_expanded = row.1 == "true",
+            "show_changelog_on_launch" => settings.show_changelog_on_launch = row.1 != "false",
+            "last_seen_changelog_version" => settings.last_seen_changelog_version = row.1,
             _ => {}
         }
     }
@@ -291,6 +300,7 @@ pub fn load_settings(conn: &Connection) -> AppSettings {
 }
 
 pub fn save_settings(conn: &Connection, settings: &AppSettings) -> Result<()> {
+    let scale_str = settings.ui_scale.clamp(85, 130).to_string();
     let pairs = [
         ("theme", settings.theme.as_str()),
         ("font_size", settings.font_size.as_str()),
@@ -304,6 +314,23 @@ pub fn save_settings(conn: &Connection, settings: &AppSettings) -> Result<()> {
             "auto_check_updates",
             if settings.auto_check_updates { "true" } else { "false" },
         ),
+        (
+            "offline_mode",
+            if settings.offline_mode { "true" } else { "false" },
+        ),
+        ("ui_scale", scale_str.as_str()),
+        (
+            "sidebar_expanded",
+            if settings.sidebar_expanded { "true" } else { "false" },
+        ),
+        (
+            "show_changelog_on_launch",
+            if settings.show_changelog_on_launch { "true" } else { "false" },
+        ),
+        (
+            "last_seen_changelog_version",
+            settings.last_seen_changelog_version.as_str(),
+        ),
     ];
     for (k, v) in pairs {
         conn.execute(
@@ -312,4 +339,57 @@ pub fn save_settings(conn: &Connection, settings: &AppSettings) -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+/// Kiểm tra nhanh ứng dụng có đang bật chế độ Offline hoàn toàn hay không.
+pub fn is_offline_mode(state: &AppState) -> bool {
+    let conn = state.user_conn.lock().unwrap();
+    conn.query_row(
+        "SELECT value FROM settings WHERE key = 'offline_mode'",
+        [],
+        |r| r.get::<_, String>(0),
+    )
+    .map(|v| v == "true")
+    .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_settings_roundtrip_v020_fields() {
+        let tmp = std::env::temp_dir().join("dickmyvocab_test_settings_v020.db");
+        let _ = std::fs::remove_file(&tmp);
+        let conn = init_user_db(&tmp).unwrap();
+
+        let custom = AppSettings {
+            theme: "dark".to_string(),
+            font_size: "xlarge".to_string(),
+            online_enrichment: false,
+            quick_shortcut: "CommandOrControl+Shift+D".to_string(),
+            default_context: "tech".to_string(),
+            auto_check_updates: false,
+            offline_mode: true,
+            ui_scale: 120,
+            sidebar_expanded: true,
+            show_changelog_on_launch: false,
+            last_seen_changelog_version: "0.2.0".to_string(),
+        };
+        save_settings(&conn, &custom).unwrap();
+        let loaded = load_settings(&conn);
+
+        assert_eq!(loaded.theme, "dark");
+        assert_eq!(loaded.font_size, "xlarge");
+        assert!(!loaded.online_enrichment);
+        assert!(!loaded.auto_check_updates);
+        assert!(loaded.offline_mode);
+        assert_eq!(loaded.ui_scale, 120);
+        assert!(loaded.sidebar_expanded);
+        assert!(!loaded.show_changelog_on_launch);
+        assert_eq!(loaded.last_seen_changelog_version, "0.2.0");
+
+        drop(conn);
+        let _ = std::fs::remove_file(&tmp);
+    }
 }

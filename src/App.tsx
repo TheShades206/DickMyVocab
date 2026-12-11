@@ -1,12 +1,14 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BootstrapOverlay } from "./components/BootstrapOverlay";
+import { ChangelogModal } from "./components/ChangelogModal";
 import { ContextTranslatorView } from "./components/ContextTranslatorView";
 import { DictionaryView } from "./components/DictionaryView";
 import { SettingsView } from "./components/SettingsView";
 import { ThumbIndexSpine } from "./components/ThumbIndexSpine";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { VocabularyNotebookView } from "./components/VocabularyNotebookView";
+import { APP_VERSION } from "./data/changelog";
 import { api } from "./lib/api";
 import type {
   AppSettings,
@@ -24,6 +26,11 @@ const DEFAULT_SETTINGS: AppSettings = {
   quick_shortcut: "CommandOrControl+Shift+D",
   default_context: "auto",
   auto_check_updates: true,
+  offline_mode: false,
+  ui_scale: 100,
+  sidebar_expanded: false,
+  show_changelog_on_launch: true,
+  last_seen_changelog_version: "",
 };
 
 export function App() {
@@ -40,17 +47,27 @@ export function App() {
     null
   );
 
+  const [changelogOpen, setChangelogOpen] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [updateProgress, setUpdateProgress] =
     useState<UpdateDownloadProgress | null>(null);
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
-  const autoCheckedRef = useRef(false);
 
-  // Áp dụng theme Paper & Ink vào thẻ <html>
+  const autoCheckedRef = useRef(false);
+  const settingsRef = useRef<AppSettings>(DEFAULT_SETTINGS);
+
   useEffect(() => {
+    settingsRef.current = settings;
     document.documentElement.setAttribute("data-theme", settings.theme);
-  }, [settings.theme]);
+    const clampedScale = Math.min(130, Math.max(85, settings.ui_scale || 100));
+    document.documentElement.style.zoom = `${clampedScale}%`;
+  }, [settings]);
+
+  const handleUpdateSettings = useCallback(async (next: AppSettings) => {
+    setSettings(next);
+    await api.saveSettings(next).catch(() => {});
+  }, []);
 
   const handleCheckUpdates = useCallback(async () => {
     const info = await api.checkForUpdates();
@@ -75,14 +92,31 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    let loadedSettings = DEFAULT_SETTINGS;
     api
       .getSettings()
       .then((s) => {
-        loadedSettings = s;
-        setSettings(s);
+        const merged: AppSettings = { ...DEFAULT_SETTINGS, ...s };
+        setSettings(merged);
+        if (
+          merged.show_changelog_on_launch ||
+          merged.last_seen_changelog_version !== APP_VERSION
+        ) {
+          setChangelogOpen(true);
+        }
+        if (
+          !merged.offline_mode &&
+          merged.auto_check_updates &&
+          !autoCheckedRef.current
+        ) {
+          autoCheckedRef.current = true;
+          window.setTimeout(() => {
+            handleCheckUpdates().catch(() => {});
+          }, 1500);
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        setChangelogOpen(true);
+      });
 
     let pollTimer: number | undefined;
     const fetchInitial = async () => {
@@ -137,43 +171,78 @@ export function App() {
       }
     });
 
-    // Phím tắt Alt+1..4 để chuyển tab nhanh
+    // Phím tắt Alt+1..4 và Ctrl+= / Ctrl+- / Ctrl+0
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.altKey) {
         if (e.key === "1") setActiveTab("dictionary");
         else if (e.key === "2") setActiveTab("translate");
         else if (e.key === "3") setActiveTab("notebook");
         else if (e.key === "4") setActiveTab("settings");
+      } else if (e.ctrlKey || e.metaKey) {
+        const cur = settingsRef.current;
+        if (e.key === "=" || e.key === "+") {
+          e.preventDefault();
+          const next = Math.min(130, cur.ui_scale + 5);
+          handleUpdateSettings({ ...cur, ui_scale: next });
+        } else if (e.key === "-") {
+          e.preventDefault();
+          const next = Math.max(85, cur.ui_scale - 5);
+          handleUpdateSettings({ ...cur, ui_scale: next });
+        } else if (e.key === "0") {
+          e.preventDefault();
+          handleUpdateSettings({ ...cur, ui_scale: 100 });
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
 
-    // Tự động kiểm tra bản mới âm thầm sau khi mở ứng dụng
-    const autoCheckTimer = window.setTimeout(() => {
-      if (loadedSettings.auto_check_updates && !autoCheckedRef.current) {
-        autoCheckedRef.current = true;
-        handleCheckUpdates().catch(() => {});
-      }
-    }, 1800);
-
     return () => {
       if (pollTimer) window.clearInterval(pollTimer);
-      window.clearTimeout(autoCheckTimer);
       window.removeEventListener("keydown", onKeyDown);
       unlistenProgress.then((fn) => fn());
       unlistenUpdate.then((fn) => fn());
       unlistenOpenWord.then((fn) => fn());
     };
-  }, [handleCheckUpdates]);
-
-  const handleUpdateSettings = async (next: AppSettings) => {
-    setSettings(next);
-    await api.saveSettings(next);
-  };
+  }, [handleCheckUpdates, handleUpdateSettings]);
 
   const handleToggleTheme = () => {
     const nextTheme = settings.theme === "light" ? "dark" : "light";
     handleUpdateSettings({ ...settings, theme: nextTheme });
+  };
+
+  const handleToggleSidebar = () => {
+    handleUpdateSettings({
+      ...settings,
+      sidebar_expanded: !settings.sidebar_expanded,
+    });
+  };
+
+  const handleToggleOffline = () => {
+    const nextOffline = !settings.offline_mode;
+    handleUpdateSettings({ ...settings, offline_mode: nextOffline });
+    if (!nextOffline && settings.auto_check_updates && !autoCheckedRef.current) {
+      autoCheckedRef.current = true;
+      handleCheckUpdates().catch(() => {});
+    }
+  };
+
+  const handleCloseChangelog = () => {
+    setChangelogOpen(false);
+    if (settings.last_seen_changelog_version !== APP_VERSION) {
+      handleUpdateSettings({
+        ...settings,
+        last_seen_changelog_version: APP_VERSION,
+      });
+    }
+  };
+
+  const handleHideChangelogUntilNext = () => {
+    setChangelogOpen(false);
+    handleUpdateSettings({
+      ...settings,
+      show_changelog_on_launch: false,
+      last_seen_changelog_version: APP_VERSION,
+    });
   };
 
   const handleJumpToDictionary = useCallback((word: string) => {
@@ -189,23 +258,36 @@ export function App() {
     <div className="flex h-screen w-screen overflow-hidden bg-canvas text-ink-primary">
       <BootstrapOverlay status={bootstrap} />
 
+      <ChangelogModal
+        open={bootstrap.ready && changelogOpen}
+        onClose={handleCloseChangelog}
+        onHideUntilNextVersion={handleHideChangelogUntilNext}
+      />
+
       <ThumbIndexSpine
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         theme={settings.theme}
         onToggleTheme={handleToggleTheme}
+        expanded={settings.sidebar_expanded}
+        onToggleExpanded={handleToggleSidebar}
+        offlineMode={settings.offline_mode}
+        onToggleOffline={handleToggleOffline}
       />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {updateInfo && updateInfo.has_update && !bannerDismissed && (
-          <UpdateBanner
-            updateInfo={updateInfo}
-            progress={updateProgress}
-            downloading={downloadingUpdate}
-            onInstall={() => handleInstallUpdate(updateInfo)}
-            onDismiss={() => setBannerDismissed(true)}
-          />
-        )}
+        {!settings.offline_mode &&
+          updateInfo &&
+          updateInfo.has_update &&
+          !bannerDismissed && (
+            <UpdateBanner
+              updateInfo={updateInfo}
+              progress={updateProgress}
+              downloading={downloadingUpdate}
+              onInstall={() => handleInstallUpdate(updateInfo)}
+              onDismiss={() => setBannerDismissed(true)}
+            />
+          )}
 
         <div className="min-h-0 flex-1 overflow-hidden">
           {activeTab === "dictionary" && (
@@ -213,6 +295,7 @@ export function App() {
               stats={stats}
               fontSize={settings.font_size}
               onlineEnrichment={settings.online_enrichment}
+              offlineMode={settings.offline_mode}
               externalWordTrigger={externalWordTrigger}
               onConsumeExternalWord={handleConsumeExternalWord}
             />
@@ -220,6 +303,8 @@ export function App() {
           {activeTab === "translate" && (
             <ContextTranslatorView
               defaultContext={settings.default_context}
+              fontSize={settings.font_size}
+              offlineMode={settings.offline_mode}
               onJumpToDictionary={handleJumpToDictionary}
             />
           )}
@@ -236,6 +321,7 @@ export function App() {
               onUpdateSettings={handleUpdateSettings}
               onCheckUpdates={handleCheckUpdates}
               onInstallUpdate={handleInstallUpdate}
+              onOpenChangelog={() => setChangelogOpen(true)}
             />
           )}
         </div>

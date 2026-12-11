@@ -16,6 +16,7 @@ import {
   type ContextComparisonItem,
   type ContextMode,
   type DirectionMode,
+  type FontSizeOption,
   type SensitiveTerm,
   type TranslateResult,
 } from "../types/dictionary";
@@ -39,11 +40,15 @@ const QUICK_EXAMPLES = [
 
 interface Props {
   defaultContext: ContextMode;
+  fontSize: FontSizeOption;
+  offlineMode: boolean;
   onJumpToDictionary: (word: string) => void;
 }
 
 export function ContextTranslatorView({
   defaultContext,
+  fontSize,
+  offlineMode,
   onJumpToDictionary,
 }: Props) {
   const [sourceText, setSourceText] = useState(
@@ -78,13 +83,22 @@ export function ContextTranslatorView({
     }
   };
 
-  // Dịch trực tiếp khi người dùng gõ hoặc đổi ngữ cảnh (debounce 420ms)
+  // Dịch trực tiếp khi người dùng gõ, đổi ngữ cảnh hoặc chuyển Online/Offline (debounce 420ms)
   useEffect(() => {
     const timer = setTimeout(() => {
       runTranslate(sourceText, dirMode, ctxMode);
     }, 420);
     return () => clearTimeout(timer);
-  }, [sourceText, dirMode, ctxMode]);
+  }, [sourceText, dirMode, ctxMode, offlineMode]);
+
+  const textSizeClass =
+    fontSize === "small"
+      ? "text-[13.5px] leading-5"
+      : fontSize === "large"
+      ? "text-[16.5px] leading-7"
+      : fontSize === "xlarge"
+      ? "text-[18.5px] leading-8"
+      : "text-[15px] leading-6";
 
   const handleCompareContexts = async () => {
     if (!sourceText.trim()) return;
@@ -252,7 +266,7 @@ export function ContextTranslatorView({
             onChange={(e) => setSourceText(e.target.value)}
             rows={5}
             placeholder="Nhập hoặc dán câu/đoạn văn tiếng Anh hoặc tiếng Việt để dịch trực tiếp theo ngữ cảnh..."
-            className="w-full resize-none bg-transparent text-[15px] leading-6 text-ink-primary placeholder:text-ink-muted focus:outline-none"
+            className={`w-full resize-none bg-transparent ${textSizeClass} text-ink-primary placeholder:text-ink-muted focus:outline-none`}
           />
 
           {/* Lớp gạch chân các từ nhạy ngữ cảnh */}
@@ -365,7 +379,7 @@ export function ContextTranslatorView({
               </div>
             </div>
 
-            <div className="min-h-[120px] whitespace-pre-wrap text-[15px] leading-6 text-ink-primary">
+            <div className={`min-h-[120px] whitespace-pre-wrap ${textSizeClass} text-ink-primary`}>
               {loading && !result ? (
                 <span className="text-ink-muted">Đang phân tích ngữ cảnh...</span>
               ) : result?.translated_text ? (

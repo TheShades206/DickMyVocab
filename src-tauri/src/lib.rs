@@ -22,7 +22,11 @@ pub fn run() {
     let saved_settings = load_settings(&user_conn);
 
     let http_client = reqwest::Client::builder()
-        .user_agent("DickMyVocab/0.1.0 (Windows Desktop Dictionary)")
+        .user_agent(concat!(
+            "DickMyVocab/",
+            env!("CARGO_PKG_VERSION"),
+            " (Windows Desktop Dictionary)"
+        ))
         .build()
         .expect("Không thể khởi tạo HTTP client");
 

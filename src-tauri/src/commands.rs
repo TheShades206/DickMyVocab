@@ -4,7 +4,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
 
 use crate::audio::get_or_fetch_audio_base64;
-use crate::db::{load_settings, save_settings as persist_settings, AppState};
+use crate::db::{is_offline_mode, load_settings, save_settings as persist_settings, AppState};
 use crate::dictionary::{
     enrich_entry_online, get_entry_detail as query_entry_detail, get_stats as query_stats,
     search_entries as query_search,
@@ -74,6 +74,17 @@ pub async fn enrich_entry(
     word: String,
     direction: String,
 ) -> Result<OnlineEnrichment, String> {
+    if is_offline_mode(&state) {
+        return Ok(OnlineEnrichment {
+            ipa_uk: None,
+            ipa_us: None,
+            audio_uk_url: None,
+            audio_us_url: None,
+            extra_synonyms: Vec::new(),
+            extra_antonyms: Vec::new(),
+            extra_english_defs: Vec::new(),
+        });
+    }
     enrich_entry_online(&state.http_client, &word, &direction)
         .await
         .map_err(|e| e.to_string())
@@ -285,9 +296,15 @@ pub async fn fetch_pronunciation_audio(
     state: State<'_, Arc<AppState>>,
     audio_url: String,
 ) -> Result<String, String> {
-    get_or_fetch_audio_base64(&state.http_client, &state.paths.audio_dir, &audio_url)
-        .await
-        .map_err(|e| e.to_string())
+    let offline_only = is_offline_mode(&state);
+    get_or_fetch_audio_base64(
+        &state.http_client,
+        &state.paths.audio_dir,
+        &audio_url,
+        offline_only,
+    )
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -315,6 +332,9 @@ pub fn open_main_with_word(app: AppHandle, word: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn check_for_updates(state: State<'_, Arc<AppState>>) -> Result<UpdateInfo, String> {
+    if is_offline_mode(&state) {
+        return Err("Đang ở chế độ Offline hoàn toàn. Hãy chuyển sang Online để kiểm tra bản cập nhật.".to_string());
+    }
     fetch_latest_update(&state.http_client)
         .await
         .map_err(|e| e.to_string())
