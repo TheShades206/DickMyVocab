@@ -45,6 +45,7 @@ pub fn run() {
 
     let state_for_setup = Arc::clone(&state);
     let shortcut_str = saved_settings.quick_shortcut.clone();
+    let initial_theme = saved_settings.theme.clone();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -73,6 +74,8 @@ pub fn run() {
             if let Err(err) = app.global_shortcut().register(shortcut_str.as_str()) {
                 eprintln!("[DickMyVocab] Cảnh báo: không đăng ký được phím tắt {shortcut_str}: {err}");
             }
+
+            let _ = commands::apply_window_theme_icon(app.handle(), &initial_theme);
 
             let app_handle = app.handle().clone();
             let state_bg = Arc::clone(&state_for_setup);
@@ -111,6 +114,7 @@ pub fn run() {
             commands::open_main_with_word,
             commands::check_for_updates,
             commands::download_and_install_update,
+            commands::set_window_theme_icon,
         ])
         .run(tauri::generate_context!())
         .expect("Lỗi khi chạy ứng dụng DickMyVocab");

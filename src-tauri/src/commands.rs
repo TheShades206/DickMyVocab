@@ -351,3 +351,26 @@ pub async fn download_and_install_update(
         .await
         .map_err(|e| e.to_string())
 }
+
+const ICON_LIGHT_BYTES: &[u8] = include_bytes!("../icons/logo-light.png");
+const ICON_DARK_BYTES: &[u8] = include_bytes!("../icons/logo-dark.png");
+
+pub(crate) fn apply_window_theme_icon(app: &AppHandle, theme: &str) -> Result<(), String> {
+    let bytes = if theme == "dark" {
+        ICON_DARK_BYTES
+    } else {
+        ICON_LIGHT_BYTES
+    };
+    let img = tauri::image::Image::from_bytes(bytes).map_err(|e| e.to_string())?;
+    for label in ["main", "quick-lookup"] {
+        if let Some(win) = app.get_webview_window(label) {
+            let _ = win.set_icon(img.clone());
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_window_theme_icon(app: AppHandle, theme: String) -> Result<(), String> {
+    apply_window_theme_icon(&app, &theme)
+}

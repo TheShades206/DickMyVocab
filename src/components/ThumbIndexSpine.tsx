@@ -11,6 +11,8 @@ import {
   WifiOff,
 } from "lucide-react";
 import { useState } from "react";
+import logoDark from "../assets/logo-dark.png";
+import logoLight from "../assets/logo-light.png";
 import type { NavTab } from "../types/dictionary";
 
 interface Props {
@@ -75,7 +77,7 @@ export function ThumbIndexSpine({
               onMouseLeave={() => setHoverLogo(false)}
               title={expanded ? "Đóng thanh bên" : "Mở thanh bên"}
               aria-label={expanded ? "Đóng thanh bên" : "Mở thanh bên"}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-paper font-serif text-lg font-semibold text-vermilion hover:bg-raised folio-transition"
+              className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-paper text-vermilion hover:bg-raised folio-transition"
               style={{ borderColor: "var(--border-strong)" }}
             >
               {hoverLogo ? (
@@ -85,7 +87,11 @@ export function ThumbIndexSpine({
                   <PanelLeftOpen size={17} strokeWidth={1.5} />
                 )
               ) : (
-                <span>D</span>
+                <img
+                  src={theme === "dark" ? logoDark : logoLight}
+                  alt="DickMyVocab"
+                  className="h-full w-full object-cover"
+                />
               )}
             </button>
 

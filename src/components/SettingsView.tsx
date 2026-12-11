@@ -73,8 +73,8 @@ export function SettingsView({
     return () => ro.disconnect();
   }, []);
 
-  // Tự chia 2 cột khi phóng to cửa sổ (>= 920px), nhưng thu về 1 cột nếu Scale > 100%
-  const useTwoColumns = containerWidth >= 920 && settings.ui_scale <= 100;
+  // Tự chia 2 cột khi mở rộng (>= 860px), nhưng thu về 1 cột nếu Scale > 100%
+  const useTwoColumns = containerWidth >= 860 && settings.ui_scale <= 100;
 
   const patch = async (partial: Partial<AppSettings>) => {
     const next = { ...settings, ...partial };
@@ -165,7 +165,7 @@ export function SettingsView({
       </h2>
 
       {/* Chế độ màu */}
-      <div className="mt-4 flex items-center justify-between gap-4">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="text-sm text-ink-primary">Chế độ màu</div>
           <div className="text-xs text-ink-muted">
@@ -429,10 +429,10 @@ export function SettingsView({
       </div>
 
       <div
-        className="mt-4 flex items-center justify-between gap-4 border-t pt-4"
+        className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t pt-4"
         style={{ borderColor: "var(--border-hairline)" }}
       >
-        <div>
+        <div className="min-w-0 flex-1">
           <div className="text-sm text-ink-primary">
             Tự động kiểm tra bản mới khi mở app
           </div>
@@ -458,10 +458,10 @@ export function SettingsView({
       </div>
 
       <div
-        className="mt-4 flex items-center justify-between gap-4 border-t pt-4"
+        className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t pt-4"
         style={{ borderColor: "var(--border-hairline)" }}
       >
-        <div>
+        <div className="min-w-0 flex-1">
           <div className="text-sm text-ink-primary">
             Hiện popup Changelog mỗi khi mở app
           </div>
@@ -651,13 +651,9 @@ export function SettingsView({
   return (
     <div
       ref={containerRef}
-      className="h-full min-h-0 overflow-y-auto px-6 py-5 sm:px-8"
+      className="h-full min-h-0 overflow-x-hidden overflow-y-auto px-5 py-5 sm:px-7"
     >
-      <div
-        className={`mx-auto pb-12 ${
-          useTwoColumns ? "max-w-5xl" : "max-w-2xl"
-        }`}
-      >
+      <div className="w-full pb-12">
         <header className="flex flex-wrap items-center justify-between gap-3 pb-4">
           <div>
             <h1 className="font-serif text-2xl font-medium text-ink-primary">

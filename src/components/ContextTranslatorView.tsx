@@ -155,7 +155,7 @@ export function ContextTranslatorView({
   }, [sourceText, result]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto px-6 py-5 sm:px-8">
+    <div className="flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto px-5 py-5 sm:px-7">
       {/* Tiêu đề & chọn chiều dịch */}
       <header className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div>
@@ -516,7 +516,7 @@ export function ContextTranslatorView({
           <h2 className="mb-2.5 text-sm font-medium text-ink-primary">
             Đối chiếu cùng câu theo từng ngữ cảnh
           </h2>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {comparisons.map((item) => (
               <div
                 key={item.context}

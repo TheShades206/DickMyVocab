@@ -69,7 +69,7 @@ export function VocabularyNotebookView({ onOpenWord }: Props) {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto px-6 py-5 sm:px-8">
+    <div className="flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto px-5 py-5 sm:px-7">
       <header className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div>
           <h1 className="font-serif text-2xl font-medium text-ink-primary">
@@ -107,7 +107,7 @@ export function VocabularyNotebookView({ onOpenWord }: Props) {
         </div>
       </header>
 
-      <div className="relative mb-4 max-w-md">
+      <div className="relative mb-4 w-full max-w-xl">
         <Search
           size={15}
           strokeWidth={1.5}
@@ -136,7 +136,7 @@ export function VocabularyNotebookView({ onOpenWord }: Props) {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 pb-8 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 pb-8 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((b) => {
             const key = `${b.word}__${b.direction}`;
             const isEditing = editingKey === key;

@@ -5,9 +5,19 @@ export interface ChangelogEntry {
   highlights: string[];
 }
 
-export const APP_VERSION = "0.2.0";
+export const APP_VERSION = "0.3.0";
 
 export const CHANGELOG_RELEASES: ChangelogEntry[] = [
+  {
+    version: "0.3.0",
+    date: "2026-12-11",
+    title: "Biểu tượng Sáng/Tối mới & Giao diện toàn khung không thanh trượt ngang",
+    highlights: [
+      "Cập nhật bộ biểu tượng ứng dụng DickMyVocab thiết kế riêng cho cả chế độ Nền sáng và Nền tối (tự động đổi cả biểu tượng thanh bên lẫn biểu tượng cửa sổ Windows khi chuyển theme).",
+      "Giãn rộng toàn bộ các màn hình Từ điển, Dịch ngữ cảnh, Sổ từ vựng và Cài đặt để lấp kín không gian hai bên trên màn hình lớn.",
+      "Tối ưu responsive toàn diện khi người dùng phóng to Scale (lên tới 130%) để bố cục tự xuống dòng gọn gàng và loại bỏ hoàn toàn thanh trượt ngang.",
+    ],
+  },
   {
     version: "0.2.0",
     date: "2026-12-11",

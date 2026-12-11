@@ -212,12 +212,12 @@ export function DictionaryView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* Thanh công cụ tìm kiếm cố định trên đầu (56px) */}
+      {/* Thanh công cụ tìm kiếm cố định trên đầu */}
       <header
-        className="flex flex-wrap items-center justify-between gap-3 border-b bg-canvas px-6 py-3"
+        className="flex flex-wrap items-center justify-between gap-3 border-b bg-canvas px-5 py-3 sm:px-7"
         style={{ borderColor: "var(--border-hairline)" }}
       >
-        <div className="relative flex min-w-[260px] flex-1 max-w-xl items-center">
+        <div className="relative flex min-w-0 flex-1 items-center">
           <Search
             size={16}
             strokeWidth={1.5}
@@ -267,10 +267,10 @@ export function DictionaryView({
         </div>
       </header>
 
-      {/* Thân chia 2 cột: Danh sách mục từ trái (256px) + Trang mục từ phải */}
-      <div className="flex min-h-0 flex-1">
+      {/* Thân chia 2 cột: Danh sách mục từ trái + Trang mục từ phải */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         <aside
-          className="flex w-64 shrink-0 flex-col border-r bg-canvas"
+          className="flex w-52 shrink-0 flex-col border-r bg-canvas sm:w-64 xl:w-72"
           style={{ borderColor: "var(--border-hairline)" }}
         >
           <div
@@ -429,7 +429,7 @@ export function DictionaryView({
         </aside>
 
         {/* Cột nội dung trang mục từ bên phải */}
-        <main className="min-h-0 flex-1 overflow-y-auto px-6 py-6 sm:px-10">
+        <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-5 py-6 sm:px-8">
           {selectedEntry ? (
             <EntrySpecimenSheet
               entry={selectedEntry}
@@ -439,7 +439,7 @@ export function DictionaryView({
               onCrossLookup={handleCrossLookup}
             />
           ) : (
-            <div className="mx-auto max-w-[700px] pt-4 folio-enter">
+            <div className="w-full pt-2 folio-enter">
               <div className="flex items-center gap-2 text-xs text-ink-muted">
                 <BookOpen size={15} strokeWidth={1.5} className="text-vermilion" />
                 <span>Từ điển song ngữ Anh ↔ Việt ngoại tuyến</span>
@@ -447,7 +447,7 @@ export function DictionaryView({
               <h2 className="mt-2 font-serif text-3xl font-medium text-ink-primary">
                 Trang tra cứu giấy mực
               </h2>
-              <p className="mt-2 max-w-xl text-sm leading-6 text-ink-secondary">
+              <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-secondary">
                 Gõ bất kỳ từ tiếng Anh hoặc tiếng Việt vào ô tìm kiếm phía trên. Hỗ trợ gõ tiếng Việt không dấu, sửa lỗi chính tả nhẹ và phân biệt nghĩa theo từng lĩnh vực.
               </p>
 
@@ -503,7 +503,7 @@ export function DictionaryView({
                 <h3 className="text-xs font-medium text-ink-secondary">
                   Thử tra các từ đa nghĩa theo ngữ cảnh
                 </h3>
-                <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="mt-2.5 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
                   {SAMPLE_WORDS.map((item) => (
                     <button
                       key={item.word}

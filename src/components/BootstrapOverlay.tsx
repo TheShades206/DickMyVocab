@@ -1,11 +1,13 @@
-import { BookOpen } from "lucide-react";
+import logoDark from "../assets/logo-dark.png";
+import logoLight from "../assets/logo-light.png";
 import type { BootstrapStatus } from "../types/dictionary";
 
 interface Props {
   status: BootstrapStatus;
+  theme?: "light" | "dark";
 }
 
-export function BootstrapOverlay({ status }: Props) {
+export function BootstrapOverlay({ status, theme = "light" }: Props) {
   if (status.ready) return null;
 
   return (
@@ -16,10 +18,14 @@ export function BootstrapOverlay({ status }: Props) {
       >
         <div className="flex items-center gap-3">
           <div
-            className="flex h-10 w-10 items-center justify-center rounded-lg border bg-raised"
+            className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-raised"
             style={{ borderColor: "var(--border-strong)" }}
           >
-            <BookOpen size={18} strokeWidth={1.5} className="text-vermilion" />
+            <img
+              src={theme === "dark" ? logoDark : logoLight}
+              alt="DickMyVocab"
+              className="h-full w-full object-cover"
+            />
           </div>
           <div>
             <h1 className="font-serif text-lg font-medium text-ink-primary">

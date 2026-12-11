@@ -1,15 +1,19 @@
-import { BookOpen, ChevronDown, ChevronUp, X } from "lucide-react";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import logoDark from "../assets/logo-dark.png";
+import logoLight from "../assets/logo-light.png";
 import { APP_VERSION, CHANGELOG_RELEASES } from "../data/changelog";
 
 interface Props {
   open: boolean;
+  theme?: "light" | "dark";
   onClose: () => void;
   onHideUntilNextVersion: () => void;
 }
 
 export function ChangelogModal({
   open,
+  theme = "light",
   onClose,
   onHideUntilNextVersion,
 }: Props) {
@@ -50,10 +54,14 @@ export function ChangelogModal({
         <header className="flex items-start justify-between gap-4 px-6 pt-5 pb-4">
           <div className="flex items-center gap-3">
             <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-raised text-vermilion"
+              className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-raised"
               style={{ borderColor: "var(--border-strong)" }}
             >
-              <BookOpen size={17} strokeWidth={1.5} />
+              <img
+                src={theme === "dark" ? logoDark : logoLight}
+                alt="DickMyVocab"
+                className="h-full w-full object-cover"
+              />
             </div>
             <div>
               <div className="flex items-center gap-2">

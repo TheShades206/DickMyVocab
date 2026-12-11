@@ -22,7 +22,7 @@ export function DirectionToggle({ mode, onChange, compact = false }: Props) {
 
   return (
     <div
-      className="inline-flex items-center gap-1 rounded-lg border bg-raised p-1"
+      className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-lg border bg-raised p-1"
       style={{ borderColor: "var(--border-hairline)" }}
     >
       {OPTIONS.map((opt) => {

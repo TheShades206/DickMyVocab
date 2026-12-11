@@ -94,6 +94,8 @@ export const api = {
   checkForUpdates: () => invoke<UpdateInfo>("check_for_updates"),
   downloadAndInstallUpdate: (downloadUrl: string, assetName: string) =>
     invoke<void>("download_and_install_update", { downloadUrl, assetName }),
+  setWindowThemeIcon: (theme: "light" | "dark") =>
+    invoke<void>("set_window_theme_icon", { theme }),
 };
 
 /** Đọc phát âm bằng Web Speech API trên Windows WebView2 (hỗ trợ cả en-US, en-GB và vi-VN offline). */

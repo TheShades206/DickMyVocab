@@ -109,7 +109,7 @@ export function EntrySpecimenSheet({
       : "text-[14.5px] leading-6";
 
   return (
-    <article className="mx-auto w-full max-w-[760px] pb-12 folio-enter">
+    <article className="w-full min-w-0 pb-12 folio-enter">
       {/* Đầu trang mục từ (Editorial Header) */}
       <header className="pb-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -254,7 +254,7 @@ export function EntrySpecimenSheet({
               {entry.context_nuances.length} ngữ cảnh
             </span>
           </div>
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
             {entry.context_nuances.map((cn, idx) => (
               <div
                 key={`${cn.domain}-${idx}`}

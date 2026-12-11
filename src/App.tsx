@@ -62,6 +62,7 @@ export function App() {
     document.documentElement.setAttribute("data-theme", settings.theme);
     const clampedScale = Math.min(130, Math.max(85, settings.ui_scale || 100));
     document.documentElement.style.zoom = `${clampedScale}%`;
+    api.setWindowThemeIcon(settings.theme).catch(() => {});
   }, [settings]);
 
   const handleUpdateSettings = useCallback(async (next: AppSettings) => {
@@ -255,11 +256,12 @@ export function App() {
   }, []);
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-canvas text-ink-primary">
-      <BootstrapOverlay status={bootstrap} />
+    <div className="flex h-full w-full overflow-hidden bg-canvas text-ink-primary">
+      <BootstrapOverlay status={bootstrap} theme={settings.theme} />
 
       <ChangelogModal
         open={bootstrap.ready && changelogOpen}
+        theme={settings.theme}
         onClose={handleCloseChangelog}
         onHideUntilNextVersion={handleHideChangelogUntilNext}
       />
