@@ -1,0 +1,10 @@
+node_modules/
+dist/
+target/
+data-cache/
+dist-release/
+src-tauri/resources/*.db
+src-tauri/resources/*.db.zst
+src-tauri/gen/
+.DS_Store
+Thumbs.db

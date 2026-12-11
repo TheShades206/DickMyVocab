@@ -1,0 +1,447 @@
+import { ArrowDownToLine, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { api } from "../lib/api";
+import type {
+  AppSettings,
+  ContextMode,
+  DictionaryStats,
+  UpdateDownloadProgress,
+  UpdateInfo,
+} from "../types/dictionary";
+
+interface Props {
+  settings: AppSettings;
+  stats: DictionaryStats | null;
+  updateInfo: UpdateInfo | null;
+  updateProgress: UpdateDownloadProgress | null;
+  downloadingUpdate: boolean;
+  onUpdateSettings: (next: AppSettings) => Promise<void>;
+  onCheckUpdates: () => Promise<UpdateInfo | null>;
+  onInstallUpdate: (info: UpdateInfo) => Promise<void>;
+}
+
+export function SettingsView({
+  settings,
+  stats,
+  updateInfo,
+  updateProgress,
+  downloadingUpdate,
+  onUpdateSettings,
+  onCheckUpdates,
+  onInstallUpdate,
+}: Props) {
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [checkedOnce, setCheckedOnce] = useState(false);
+
+  const patch = async (partial: Partial<AppSettings>) => {
+    const next = { ...settings, ...partial };
+    await onUpdateSettings(next);
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 1500);
+  };
+
+  const handleManualCheck = async () => {
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    try {
+      await onCheckUpdates();
+      setCheckedOnce(true);
+    } catch (err) {
+      setUpdateError(String(err));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  return (
+    <div className="h-full min-h-0 overflow-y-auto px-6 py-5 sm:px-8">
+      <div className="mx-auto max-w-2xl pb-12">
+        <header className="flex items-center justify-between pb-4">
+          <div>
+            <h1 className="font-serif text-2xl font-medium text-ink-primary">
+              Cài đặt & Kho dữ liệu
+            </h1>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Tùy chỉnh hiển thị đọc sách, cập nhật tự động và hành vi dịch ngữ cảnh của DickMyVocab
+            </p>
+          </div>
+          {savedNotice && (
+            <span
+              className="text-xs font-medium"
+              style={{ color: "var(--semantic-positive)" }}
+            >
+              Đã lưu thay đổi
+            </span>
+          )}
+        </header>
+
+        <div className="space-y-4">
+          {/* Cập nhật ứng dụng */}
+          <section
+            className="rounded-2xl border bg-paper p-5"
+            style={{ borderColor: "var(--border-hairline)" }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-medium text-ink-primary">
+                  Cập nhật ứng dụng
+                </h2>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  Phiên bản hiện tại{" "}
+                  <span className="font-mono text-ink-secondary">
+                    v{updateInfo?.current_version ?? "0.1.0"}
+                  </span>{" "}
+                  · Nguồn GitHub Releases (TheShades206/DickMyVocab)
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={checkingUpdate || downloadingUpdate}
+                onClick={handleManualCheck}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-canvas px-3 text-xs font-medium text-ink-primary hover:bg-raised disabled:opacity-50 folio-transition"
+                style={{ borderColor: "var(--border-strong)" }}
+              >
+                <RefreshCw
+                  size={14}
+                  strokeWidth={1.5}
+                  className={checkingUpdate ? "animate-spin" : ""}
+                />
+                <span>
+                  {checkingUpdate ? "Đang kiểm tra..." : "Kiểm tra bản cập nhật"}
+                </span>
+              </button>
+            </div>
+
+            <div
+              className="mt-4 flex items-center justify-between gap-4 border-t pt-4"
+              style={{ borderColor: "var(--border-hairline)" }}
+            >
+              <div>
+                <div className="text-sm text-ink-primary">
+                  Tự động kiểm tra bản mới khi mở app
+                </div>
+                <div className="text-xs text-ink-muted">
+                  Thông báo ngay khi có bản phát hành mới trên GitHub
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  patch({ auto_check_updates: !settings.auto_check_updates })
+                }
+                className={`h-8 rounded-lg border px-3 text-xs font-medium folio-transition ${
+                  settings.auto_check_updates
+                    ? "bg-vermilion text-paper border-transparent"
+                    : "bg-raised text-ink-secondary"
+                }`}
+              >
+                {settings.auto_check_updates ? "Đang bật" : "Đang tắt"}
+              </button>
+            </div>
+
+            {updateError && (
+              <p
+                className="mt-3 text-xs"
+                style={{ color: "var(--semantic-negative)" }}
+              >
+                Không kiểm tra được bản cập nhật: {updateError}
+              </p>
+            )}
+
+            {checkedOnce && updateInfo && !updateInfo.has_update && !updateError && (
+              <p
+                className="mt-3 text-xs"
+                style={{ color: "var(--semantic-positive)" }}
+              >
+                Bạn đang sử dụng phiên bản mới nhất (v{updateInfo.current_version}).
+              </p>
+            )}
+
+            {updateInfo && updateInfo.has_update && (
+              <div
+                className="mt-4 rounded-xl border bg-canvas p-4"
+                style={{ borderColor: "var(--accent-vermilion)" }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-medium text-ink-primary">
+                      Phiên bản mới{" "}
+                      <span className="font-mono text-vermilion">
+                        v{updateInfo.latest_version}
+                      </span>
+                    </div>
+                    {updateInfo.release_notes && (
+                      <p className="mt-1 whitespace-pre-wrap text-xs text-ink-secondary">
+                        {updateInfo.release_notes}
+                      </p>
+                    )}
+                  </div>
+
+                  {updateInfo.download_url && (
+                    <button
+                      type="button"
+                      disabled={downloadingUpdate}
+                      onClick={() => onInstallUpdate(updateInfo)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-vermilion px-3 text-xs font-medium text-paper hover:opacity-90 disabled:opacity-60 folio-transition"
+                    >
+                      <ArrowDownToLine size={14} strokeWidth={1.5} />
+                      <span>
+                        {downloadingUpdate
+                          ? "Đang tải..."
+                          : "Tải & cài đặt ngay"}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {downloadingUpdate && updateProgress && (
+                  <div className="mt-3">
+                    <div className="flex justify-between text-xs text-ink-secondary">
+                      <span>{updateProgress.status}</span>
+                      <span className="font-mono tabular-nums">
+                        {updateProgress.percent}%
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded bg-raised">
+                      <div
+                        className="h-full bg-vermilion folio-transition"
+                        style={{
+                          width: `${Math.max(4, updateProgress.percent)}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Giao diện & Cỡ chữ */}
+          <section
+            className="rounded-2xl border bg-paper p-5"
+            style={{ borderColor: "var(--border-hairline)" }}
+          >
+            <h2 className="text-sm font-medium text-ink-primary">
+              Hiển thị giấy mực
+            </h2>
+
+            <div className="mt-4 flex items-center justify-between gap-4">
+              <div>
+                <div className="text-sm text-ink-primary">Chế độ màu</div>
+                <div className="text-xs text-ink-muted">
+                  Giấy ấm ban ngày hoặc than ấm ban đêm
+                </div>
+              </div>
+              <div className="inline-flex rounded-lg border bg-raised p-1">
+                {(["light", "dark"] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => patch({ theme: t })}
+                    className={`h-7 rounded-md px-3 text-xs font-medium folio-transition ${
+                      settings.theme === t
+                        ? "bg-paper text-ink-primary border"
+                        : "text-ink-secondary hover:text-ink-primary"
+                    }`}
+                    style={
+                      settings.theme === t
+                        ? { borderColor: "var(--border-strong)" }
+                        : undefined
+                    }
+                  >
+                    {t === "light" ? "Giấy sáng" : "Than tối"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div
+              className="mt-4 flex items-center justify-between gap-4 border-t pt-4"
+              style={{ borderColor: "var(--border-hairline)" }}
+            >
+              <div>
+                <div className="text-sm text-ink-primary">Cỡ chữ định nghĩa</div>
+                <div className="text-xs text-ink-muted">
+                  Điều chỉnh kích thước chữ trong trang mục từ
+                </div>
+              </div>
+              <div className="inline-flex rounded-lg border bg-raised p-1">
+                {(
+                  [
+                    { id: "small", label: "Nhỏ" },
+                    { id: "medium", label: "Vừa" },
+                    { id: "large", label: "Lớn" },
+                  ] as const
+                ).map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => patch({ font_size: s.id })}
+                    className={`h-7 rounded-md px-3 text-xs font-medium folio-transition ${
+                      settings.font_size === s.id
+                        ? "bg-paper text-ink-primary border"
+                        : "text-ink-secondary hover:text-ink-primary"
+                    }`}
+                    style={
+                      settings.font_size === s.id
+                        ? { borderColor: "var(--border-strong)" }
+                        : undefined
+                    }
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Tính năng dịch & trực tuyến */}
+          <section
+            className="rounded-2xl border bg-paper p-5"
+            style={{ borderColor: "var(--border-hairline)" }}
+          >
+            <h2 className="text-sm font-medium text-ink-primary">
+              Tra cứu & Ngữ cảnh mặc định
+            </h2>
+
+            <div className="mt-4 flex items-center justify-between gap-4">
+              <div>
+                <div className="text-sm text-ink-primary">
+                  Bổ sung phát âm bản xứ & đồng nghĩa trực tuyến
+                </div>
+                <div className="text-xs text-ink-muted">
+                  Tự tải audio UK/US từ Free Dictionary API & từ đồng nghĩa từ Datamuse khi có mạng (tự lưu cache offline)
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  patch({ online_enrichment: !settings.online_enrichment })
+                }
+                className={`h-8 rounded-lg border px-3 text-xs font-medium folio-transition ${
+                  settings.online_enrichment
+                    ? "bg-vermilion text-paper border-transparent"
+                    : "bg-raised text-ink-secondary"
+                }`}
+              >
+                {settings.online_enrichment ? "Đang bật" : "Đang tắt"}
+              </button>
+            </div>
+
+            <div
+              className="mt-4 flex items-center justify-between gap-4 border-t pt-4"
+              style={{ borderColor: "var(--border-hairline)" }}
+            >
+              <div>
+                <div className="text-sm text-ink-primary">
+                  Ngữ cảnh mặc định khi dịch câu
+                </div>
+                <div className="text-xs text-ink-muted">
+                  Hoạt động hoàn toàn bằng bộ quy tắc thuật toán cục bộ, không dùng AI hay API key
+                </div>
+              </div>
+              <select
+                value={settings.default_context}
+                onChange={(e) =>
+                  patch({ default_context: e.target.value as ContextMode })
+                }
+                className="h-8 rounded-lg border bg-canvas px-2.5 text-xs font-medium text-ink-primary focus:outline-none"
+                style={{ borderColor: "var(--border-strong)" }}
+              >
+                <option value="auto">Tự động nhận diện</option>
+                <option value="casual">Đời thường</option>
+                <option value="business">Công việc / Email</option>
+                <option value="tech">Kỹ thuật / IT</option>
+                <option value="academic">Học thuật</option>
+                <option value="finance">Tài chính</option>
+              </select>
+            </div>
+          </section>
+
+          {/* Phím tắt */}
+          <section
+            className="rounded-2xl border bg-paper p-5"
+            style={{ borderColor: "var(--border-hairline)" }}
+          >
+            <h2 className="text-sm font-medium text-ink-primary">
+              Phím tắt thao tác nhanh
+            </h2>
+            <div className="mt-3 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-ink-secondary">
+                  Bật cửa sổ Tra nhanh từ bất kỳ ứng dụng nào (đọc clipboard)
+                </span>
+                <span className="keycap">Ctrl+Shift+D</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-ink-secondary">
+                  Tập trung nhanh vào ô tìm kiếm từ điển
+                </span>
+                <span className="keycap">Ctrl+K</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-ink-secondary">
+                  Đổi chiều dịch nhanh Anh ↔ Việt khi đang ở ô tìm kiếm
+                </span>
+                <span className="keycap">Tab</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-ink-secondary">
+                  Chuyển tab Từ điển / Dịch ngữ cảnh / Sổ từ / Cài đặt
+                </span>
+                <span className="keycap">Alt+1 .. 4</span>
+              </div>
+            </div>
+          </section>
+
+          {/* Thông tin kho dữ liệu */}
+          {stats && (
+            <section
+              className="rounded-2xl border bg-paper p-5"
+              style={{ borderColor: "var(--border-hairline)" }}
+            >
+              <h2 className="text-sm font-medium text-ink-primary">
+                Thông tin kho dữ liệu tích hợp
+              </h2>
+              <div className="mt-3 grid grid-cols-2 gap-y-2 text-xs">
+                <span className="text-ink-muted">Tổng mục từ song ngữ</span>
+                <span className="font-mono text-right text-ink-primary tabular-nums">
+                  {stats.entry_count.toLocaleString("vi-VN")}
+                </span>
+                <span className="text-ink-muted">Số nghĩa & thuật ngữ ngữ cảnh</span>
+                <span className="font-mono text-right text-ink-primary tabular-nums">
+                  {(stats.sense_count + stats.domain_term_count).toLocaleString("vi-VN")}
+                </span>
+                <span className="text-ink-muted">Câu ví dụ song ngữ</span>
+                <span className="font-mono text-right text-ink-primary tabular-nums">
+                  {stats.example_count.toLocaleString("vi-VN")}
+                </span>
+                <span className="text-ink-muted">Nguồn dữ liệu</span>
+                <span className="font-mono text-right text-ink-secondary">
+                  {stats.sources.join(", ")}
+                </span>
+                <span className="text-ink-muted">Phiên bản dữ liệu</span>
+                <span className="font-mono text-right text-ink-secondary">
+                  {stats.version} ({stats.profile})
+                </span>
+              </div>
+              <div className="mt-4 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => api.clearHistory()}
+                  className="h-8 rounded-lg border bg-canvas px-3 text-xs text-ink-secondary hover:bg-raised hover:text-ink-primary folio-transition"
+                  style={{ borderColor: "var(--border-strong)" }}
+                >
+                  Xóa toàn bộ lịch sử tra cứu
+                </button>
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

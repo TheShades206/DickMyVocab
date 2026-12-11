@@ -1,0 +1,57 @@
+/* Paper & Ink Palette ("The Lexicographer's Folio") */
+:root,
+[data-theme="light"] {
+  --bg-spine: #EDE7DC;
+  --bg-canvas: #F7F4EE;
+  --bg-paper: #FDFBF7;
+  --bg-raised: #EFE9DF;
+  --border-hairline: rgba(31, 27, 22, 0.09);
+  --border-strong: rgba(31, 27, 22, 0.18);
+
+  --text-primary: #1F1B16;
+  --text-secondary: #5E554A;
+  --text-muted: #7B7266;
+
+  --accent-vermilion: #A63426;
+  --accent-vermilion-hover: #8E2A1E;
+  --accent-vermilion-soft: rgba(166, 52, 38, 0.10);
+
+  --ink-indigo: #234B6E;
+  --ink-indigo-soft: rgba(35, 75, 110, 0.10);
+
+  --semantic-positive: #16A34A;
+  --semantic-negative: #DC2626;
+  --shadow-paper: 0 1px 2px rgba(31, 27, 22, 0.05);
+  --shadow-popover: 0 8px 24px rgba(31, 27, 22, 0.08);
+}
+
+[data-theme="dark"] {
+  --bg-spine: #12110F;
+  --bg-canvas: #161513;
+  --bg-paper: #1C1A18;
+  --bg-raised: #262421;
+  --border-hairline: rgba(239, 233, 222, 0.09);
+  --border-strong: rgba(239, 233, 222, 0.18);
+
+  --text-primary: #EFE9DE;
+  --text-secondary: #AAA398;
+  --text-muted: #8A847A;
+
+  --accent-vermilion: #D97757;
+  --accent-vermilion-hover: #E2886B;
+  --accent-vermilion-soft: rgba(217, 119, 87, 0.15);
+
+  --ink-indigo: #7AA7CE;
+  --ink-indigo-soft: rgba(122, 167, 206, 0.14);
+
+  --semantic-positive: #4CC38A;
+  --semantic-negative: #E5484D;
+  --shadow-paper: 0 0 0 1px rgba(239, 233, 222, 0.04);
+  --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+:root {
+  --ease-folio: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur-medium: 200ms;
+}
