@@ -34,38 +34,48 @@ pub fn get_dictionary_stats(state: State<'_, Arc<AppState>>) -> Result<Dictionar
 }
 
 #[tauri::command]
-pub fn search_dictionary(
+pub async fn search_dictionary(
     state: State<'_, Arc<AppState>>,
     query: String,
     direction_mode: DirectionMode,
     domain_filter: Option<String>,
     limit: Option<usize>,
 ) -> Result<SearchResponse, String> {
-    let guard = state.dict_conn.lock().unwrap();
-    let Some(conn) = guard.as_ref() else {
-        return Err("Kho từ điển chưa sẵn sàng".to_string());
-    };
-    query_search(
-        conn,
-        &query,
-        direction_mode,
-        domain_filter.as_deref(),
-        limit.unwrap_or(28),
-    )
-    .map_err(|e| e.to_string())
+    let state_arc = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        let guard = state_arc.dict_conn.lock().unwrap();
+        let Some(conn) = guard.as_ref() else {
+            return Err("Kho từ điển chưa sẵn sàng".to_string());
+        };
+        query_search(
+            conn,
+            &query,
+            direction_mode,
+            domain_filter.as_deref(),
+            limit.unwrap_or(28),
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn get_entry_detail(
+pub async fn get_entry_detail(
     state: State<'_, Arc<AppState>>,
     entry_id: i64,
 ) -> Result<EntryDetail, String> {
-    let dict_guard = state.dict_conn.lock().unwrap();
-    let Some(dict_conn) = dict_guard.as_ref() else {
-        return Err("Kho từ điển chưa sẵn sàng".to_string());
-    };
-    let user_guard = state.user_conn.lock().unwrap();
-    query_entry_detail(dict_conn, &user_guard, entry_id).map_err(|e| e.to_string())
+    let state_arc = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        let dict_guard = state_arc.dict_conn.lock().unwrap();
+        let Some(dict_conn) = dict_guard.as_ref() else {
+            return Err("Kho từ điển chưa sẵn sàng".to_string());
+        };
+        let user_guard = state_arc.user_conn.lock().unwrap();
+        query_entry_detail(dict_conn, &user_guard, entry_id).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

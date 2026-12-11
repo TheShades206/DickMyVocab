@@ -42,6 +42,22 @@ pub fn get_stats(conn: &Connection) -> Result<DictionaryStats> {
     })
 }
 
+struct RawCandidate {
+    id: i64,
+    word: String,
+    word_ascii: String,
+    direction: String,
+    ipa: String,
+    sources: Vec<String>,
+    domains: Vec<String>,
+    frequency_rank: i64,
+    match_kind: &'static str,
+}
+
+fn prefix_upper_bound(prefix: &str) -> String {
+    format!("{prefix}\u{10FFFF}")
+}
+
 pub fn search_entries(
     conn: &Connection,
     query: &str,
@@ -63,7 +79,7 @@ pub fn search_entries(
     let ascii = strip_vietnamese_diacritics(&lower);
     let domain_opt = domain_filter.filter(|d| !d.is_empty() && *d != "all");
 
-    let mut hits: Vec<SearchHit> = Vec::with_capacity(limit);
+    let mut raw_hits: Vec<RawCandidate> = Vec::with_capacity(limit);
     let mut seen_ids: HashSet<i64> = HashSet::new();
 
     let directions_to_query: Vec<&str> = match mode {
@@ -78,52 +94,104 @@ pub fn search_entries(
         }
     };
 
-    // 1. Khớp chính xác (có dấu & không dấu)
+    // 1. Khớp chính xác qua B-tree index (= trên từng cột, tránh OR gây full scan)
     for dir in &directions_to_query {
-        if hits.len() >= limit {
+        if raw_hits.len() >= limit {
             break;
         }
-        collect_hits_sql(
+        collect_candidates_sql(
             conn,
-            "SELECT e.id, e.word, e.direction, e.ipa_uk, e.ipa_us, e.ipa_vi, e.sources, e.domains,
-                    COALESCE((SELECT s.definition FROM senses s WHERE s.entry_id = e.id ORDER BY s.sort_order ASC, s.id ASC LIMIT 1), '') AS preview
-             FROM entries e
-             WHERE e.direction = ?1 AND (e.word_lower = ?2 OR e.word_ascii = ?3)
-             ORDER BY CASE WHEN e.word_lower = ?2 THEN 0 ELSE 1 END, e.frequency_rank ASC
-             LIMIT ?4",
-            params![dir, lower, ascii, (limit - hits.len()) as i64],
+            "SELECT id, word, word_ascii, direction, ipa_uk, ipa_us, ipa_vi, sources, domains, frequency_rank
+             FROM entries
+             WHERE direction = ?1 AND word_lower = ?2
+             LIMIT ?3",
+            params![dir, lower, (limit - raw_hits.len()) as i64],
             "exact",
             domain_opt,
             &mut seen_ids,
-            &mut hits,
+            &mut raw_hits,
         )?;
+
+        if raw_hits.len() < limit && ascii != lower {
+            collect_candidates_sql(
+                conn,
+                "SELECT id, word, word_ascii, direction, ipa_uk, ipa_us, ipa_vi, sources, domains, frequency_rank
+                 FROM entries
+                 WHERE direction = ?1 AND word_ascii = ?2
+                 LIMIT ?3",
+                params![dir, ascii, (limit - raw_hits.len()) as i64],
+                "exact",
+                domain_opt,
+                &mut seen_ids,
+                &mut raw_hits,
+            )?;
+        } else if raw_hits.len() < limit && *dir == "vi_en" {
+            // Cho phép gõ tiếng Việt không dấu khớp chính xác ngay
+            collect_candidates_sql(
+                conn,
+                "SELECT id, word, word_ascii, direction, ipa_uk, ipa_us, ipa_vi, sources, domains, frequency_rank
+                 FROM entries
+                 WHERE direction = ?1 AND word_ascii = ?2
+                 LIMIT ?3",
+                params![dir, ascii, (limit - raw_hits.len()) as i64],
+                "exact",
+                domain_opt,
+                &mut seen_ids,
+                &mut raw_hits,
+            )?;
+        }
     }
 
-    // 2. Khớp tiền tố (chỉ ưu tiên chiều detected trước)
+    // 2. Khớp tiền tố bằng B-tree index range scan (>= AND <= \u{10FFFF}), sắp xếp trong RAM
+    let lower_upper = prefix_upper_bound(&lower);
+    let ascii_upper = prefix_upper_bound(&ascii);
     for dir in &directions_to_query {
-        if hits.len() >= limit {
+        if raw_hits.len() >= limit {
             break;
         }
-        let like_lower = format!("{}%", escape_like(&lower));
-        let like_ascii = format!("{}%", escape_like(&ascii));
-        collect_hits_sql(
+        let mut prefix_pool: Vec<RawCandidate> = Vec::new();
+        collect_candidates_sql(
             conn,
-            "SELECT e.id, e.word, e.direction, e.ipa_uk, e.ipa_us, e.ipa_vi, e.sources, e.domains,
-                    COALESCE((SELECT s.definition FROM senses s WHERE s.entry_id = e.id ORDER BY s.sort_order ASC, s.id ASC LIMIT 1), '') AS preview
-             FROM entries e
-             WHERE e.direction = ?1 AND (e.word_lower LIKE ?2 ESCAPE '\\' OR e.word_ascii LIKE ?3 ESCAPE '\\')
-             ORDER BY length(e.word) ASC, e.frequency_rank ASC
-             LIMIT ?4",
-            params![dir, like_lower, like_ascii, ((limit - hits.len()) * 2).min(40) as i64],
+            "SELECT id, word, word_ascii, direction, ipa_uk, ipa_us, ipa_vi, sources, domains, frequency_rank
+             FROM entries
+             WHERE direction = ?1 AND word_lower >= ?2 AND word_lower <= ?3
+             LIMIT 120",
+            params![dir, lower, lower_upper],
             "prefix",
             domain_opt,
             &mut seen_ids,
-            &mut hits,
+            &mut prefix_pool,
         )?;
+
+        if prefix_pool.len() < limit && (*dir == "vi_en" || ascii != lower) {
+            collect_candidates_sql(
+                conn,
+                "SELECT id, word, word_ascii, direction, ipa_uk, ipa_us, ipa_vi, sources, domains, frequency_rank
+                 FROM entries
+                 WHERE direction = ?1 AND word_ascii >= ?2 AND word_ascii <= ?3
+                 LIMIT 120",
+                params![dir, ascii, ascii_upper],
+                "prefix",
+                domain_opt,
+                &mut seen_ids,
+                &mut prefix_pool,
+            )?;
+        }
+
+        prefix_pool.sort_by(|a, b| {
+            a.word
+                .chars()
+                .count()
+                .cmp(&b.word.chars().count())
+                .then_with(|| a.frequency_rank.cmp(&b.frequency_rank))
+        });
+
+        let need = limit.saturating_sub(raw_hits.len());
+        raw_hits.extend(prefix_pool.into_iter().take(need));
     }
 
-    // 3. FTS5 tìm kiếm cụm từ / bên trong
-    if hits.len() < limit && ascii.len() >= 2 {
+    // 3. FTS5 tìm kiếm cụm từ (chỉ chạy từ >= 3 ký tự để không quét hàng chục nghìn dòng)
+    if raw_hits.len() < limit && ascii.chars().count() >= 3 {
         let fts_tokens: Vec<String> = ascii
             .split_whitespace()
             .filter(|t| t.chars().all(|c| c.is_alphanumeric()))
@@ -137,89 +205,104 @@ pub fn search_entries(
                 DirectionMode::Auto => "",
             };
             let sql = format!(
-                "SELECT e.id, e.word, e.direction, e.ipa_uk, e.ipa_us, e.ipa_vi, e.sources, e.domains,
-                        COALESCE((SELECT s.definition FROM senses s WHERE s.entry_id = e.id ORDER BY s.sort_order ASC, s.id ASC LIMIT 1), '') AS preview
+                "SELECT e.id, e.word, e.word_ascii, e.direction, e.ipa_uk, e.ipa_us, e.ipa_vi, e.sources, e.domains, e.frequency_rank
                  FROM entries_fts f
                  JOIN entries e ON e.id = f.rowid
                  WHERE entries_fts MATCH ?1 {dir_filter_sql}
                  LIMIT ?2"
             );
-            let _ = collect_hits_sql(
+            let _ = collect_candidates_sql(
                 conn,
                 &sql,
-                params![fts_query, ((limit - hits.len()) * 2).min(30) as i64],
+                params![fts_query, ((limit - raw_hits.len()) * 2).min(30) as i64],
                 "fts",
                 domain_opt,
                 &mut seen_ids,
-                &mut hits,
+                &mut raw_hits,
             );
         }
     }
 
-    // 4. Fuzzy fallback khi người dùng gõ sai chính tả nhẹ (vd "dictonary", "trien khia")
-    if hits.len() < 5 && ascii.len() >= 3 {
-        if let Some(first_ch) = ascii.chars().next() {
-            let prefix_1 = format!("{first_ch}%");
-            let mut stmt = conn.prepare(
-                "SELECT e.id, e.word, e.word_ascii, e.direction, e.ipa_uk, e.ipa_us, e.ipa_vi, e.sources, e.domains,
-                        COALESCE((SELECT s.definition FROM senses s WHERE s.entry_id = e.id ORDER BY s.sort_order ASC, s.id ASC LIMIT 1), '') AS preview
-                 FROM entries e
-                 WHERE e.direction = ?1 AND e.word_ascii LIKE ?2
-                   AND length(e.word_ascii) BETWEEN ?3 AND ?4
-                 LIMIT 300",
-            )?;
-            let min_len = (ascii.len() as i64 - 2).max(2);
-            let max_len = (ascii.len() as i64) + 3;
-            let mut scored: Vec<(f64, SearchHit)> = Vec::new();
-            let rows = stmt.query_map(
-                params![detected.as_str(), prefix_1, min_len, max_len],
-                |r| {
-                    Ok((
-                        r.get::<_, i64>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, String>(2)?,
-                        r.get::<_, String>(3)?,
-                        r.get::<_, String>(4)?,
-                        r.get::<_, String>(5)?,
-                        r.get::<_, String>(6)?,
-                        r.get::<_, String>(7)?,
-                        r.get::<_, String>(8)?,
-                        r.get::<_, String>(9)?,
-                    ))
-                },
-            )?;
-            for row in rows.flatten() {
-                let (id, word, w_ascii, dir, uk, us, vi, srcs, doms, preview) = row;
-                if seen_ids.contains(&id) {
-                    continue;
-                }
-                let sim = jaro_winkler(&ascii, &w_ascii);
-                if sim >= 0.78 {
-                    let ipa = pick_ipa(&dir, &uk, &us, &vi);
-                    scored.push((
-                        sim,
-                        SearchHit {
-                            id,
-                            word,
-                            direction: dir,
-                            ipa,
-                            preview,
-                            sources: split_csv(&srcs),
-                            domains: split_domains(&doms),
-                            match_kind: "fuzzy".to_string(),
-                        },
-                    ));
-                }
+    // 4. Fuzzy fallback bằng B-tree range scan 2 ký tự đầu (rồi mới fallback 1 ký tự đầu)
+    if raw_hits.len() < 5 && ascii.chars().count() >= 3 {
+        let char_len = ascii.chars().count() as i64;
+        let min_len = (char_len - 2).max(2);
+        let max_len = char_len + 3;
+        let prefix_2: String = ascii.chars().take(2).collect();
+        let prefix_2_upper = prefix_upper_bound(&prefix_2);
+
+        let mut fuzzy_pool: Vec<RawCandidate> = Vec::new();
+        let mut fuzzy_seen = seen_ids.clone();
+        let _ = collect_candidates_sql(
+            conn,
+            "SELECT id, word, word_ascii, direction, ipa_uk, ipa_us, ipa_vi, sources, domains, frequency_rank
+             FROM entries
+             WHERE direction = ?1 AND word_ascii >= ?2 AND word_ascii <= ?3
+             LIMIT 200",
+            params![detected.as_str(), prefix_2, prefix_2_upper],
+            "fuzzy",
+            domain_opt,
+            &mut fuzzy_seen,
+            &mut fuzzy_pool,
+        );
+
+        if fuzzy_pool.len() < 20 {
+            let prefix_1: String = ascii.chars().take(1).collect();
+            let prefix_1_upper = prefix_upper_bound(&prefix_1);
+            let _ = collect_candidates_sql(
+                conn,
+                "SELECT id, word, word_ascii, direction, ipa_uk, ipa_us, ipa_vi, sources, domains, frequency_rank
+                 FROM entries
+                 WHERE direction = ?1 AND word_ascii >= ?2 AND word_ascii <= ?3
+                 LIMIT 200",
+                params![detected.as_str(), prefix_1, prefix_1_upper],
+                "fuzzy",
+                domain_opt,
+                &mut fuzzy_seen,
+                &mut fuzzy_pool,
+            );
+        }
+
+        let mut scored: Vec<(f64, RawCandidate)> = Vec::new();
+        for cand in fuzzy_pool {
+            let w_len = cand.word_ascii.chars().count() as i64;
+            if w_len < min_len || w_len > max_len {
+                continue;
             }
-            scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-            for (_, hit) in scored.into_iter().take(limit - hits.len()) {
-                seen_ids.insert(hit.id);
-                hits.push(hit);
+            let sim = jaro_winkler(&ascii, &cand.word_ascii);
+            if sim >= 0.78 {
+                scored.push((sim, cand));
             }
+        }
+        scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+        for (_, cand) in scored.into_iter().take(limit.saturating_sub(raw_hits.len())) {
+            seen_ids.insert(cand.id);
+            raw_hits.push(cand);
         }
     }
 
-    hits.truncate(limit);
+    raw_hits.truncate(limit);
+
+    // 5. Chỉ nạp preview 1 lần cho tối đa `limit` dòng kết quả cuối cùng
+    let mut preview_stmt = conn.prepare_cached(
+        "SELECT definition FROM senses WHERE entry_id = ?1 ORDER BY sort_order ASC, id ASC LIMIT 1",
+    )?;
+    let mut hits = Vec::with_capacity(raw_hits.len());
+    for cand in raw_hits {
+        let preview: String = preview_stmt
+            .query_row(params![cand.id], |r| r.get(0))
+            .unwrap_or_default();
+        hits.push(SearchHit {
+            id: cand.id,
+            word: cand.word,
+            direction: cand.direction,
+            ipa: cand.ipa,
+            preview,
+            sources: cand.sources,
+            domains: cand.domains,
+            match_kind: cand.match_kind.to_string(),
+        });
+    }
 
     Ok(SearchResponse {
         detected_direction: detected.as_str().to_string(),
@@ -227,16 +310,16 @@ pub fn search_entries(
     })
 }
 
-fn collect_hits_sql<P: rusqlite::Params>(
+fn collect_candidates_sql<P: rusqlite::Params>(
     conn: &Connection,
     sql: &str,
     params: P,
-    match_kind: &str,
+    match_kind: &'static str,
     domain_filter: Option<&str>,
     seen_ids: &mut HashSet<i64>,
-    out: &mut Vec<SearchHit>,
+    out: &mut Vec<RawCandidate>,
 ) -> Result<()> {
-    let mut stmt = conn.prepare(sql)?;
+    let mut stmt = conn.prepare_cached(sql)?;
     let rows = stmt.query_map(params, |r| {
         Ok((
             r.get::<_, i64>(0)?,
@@ -248,11 +331,12 @@ fn collect_hits_sql<P: rusqlite::Params>(
             r.get::<_, String>(6)?,
             r.get::<_, String>(7)?,
             r.get::<_, String>(8)?,
+            r.get::<_, i64>(9)?,
         ))
     })?;
 
     for row in rows.flatten() {
-        let (id, word, dir, uk, us, vi, srcs, doms, preview) = row;
+        let (id, word, word_ascii, dir, uk, us, vi, srcs, doms, freq_rank) = row;
         if seen_ids.contains(&id) {
             continue;
         }
@@ -263,15 +347,16 @@ fn collect_hits_sql<P: rusqlite::Params>(
             }
         }
         seen_ids.insert(id);
-        out.push(SearchHit {
+        out.push(RawCandidate {
             id,
             word,
+            word_ascii,
             direction: dir.clone(),
             ipa: pick_ipa(&dir, &uk, &us, &vi),
-            preview,
             sources: split_csv(&srcs),
             domains: dom_list,
-            match_kind: match_kind.to_string(),
+            frequency_rank: freq_rank,
+            match_kind,
         });
     }
     Ok(())
@@ -312,7 +397,7 @@ pub fn get_entry_detail(
 
     let mut senses = Vec::new();
     {
-        let mut stmt = dict_conn.prepare(
+        let mut stmt = dict_conn.prepare_cached(
             "SELECT id, pos, domain, definition, source FROM senses WHERE entry_id = ?1 ORDER BY sort_order ASC, id ASC LIMIT 80",
         )?;
         let rows = stmt.query_map(params![entry_id], |r| {
@@ -331,7 +416,7 @@ pub fn get_entry_detail(
 
     let mut examples = Vec::new();
     {
-        let mut stmt = dict_conn.prepare(
+        let mut stmt = dict_conn.prepare_cached(
             "SELECT id, source_text, target_text, direction, domain, source FROM examples WHERE entry_id = ?1 LIMIT 20",
         )?;
         let rows = stmt.query_map(params![entry_id], |r| {
@@ -349,11 +434,11 @@ pub fn get_entry_detail(
         }
     }
 
-    // Nếu số ví dụ trực tiếp < 4, tìm thêm câu ví dụ có chứa từ khóa qua examples_fts
-    if examples.len() < 4 && !word.contains('"') && word.len() >= 2 {
+    // Nếu số ví dụ trực tiếp < 3, tìm thêm câu ví dụ có chứa từ khóa qua examples_fts
+    if examples.len() < 3 && !word.contains('"') && word.chars().count() >= 3 {
         let mut seen_ex_id: HashSet<i64> = examples.iter().map(|e| e.id).collect();
         let fts_word = format!("\"{}\"", word.replace('"', ""));
-        if let Ok(mut stmt) = dict_conn.prepare(
+        if let Ok(mut stmt) = dict_conn.prepare_cached(
             "SELECT ex.id, ex.source_text, ex.target_text, ex.direction, ex.domain, ex.source
              FROM examples_fts f
              JOIN examples ex ON ex.id = f.rowid
@@ -383,7 +468,7 @@ pub fn get_entry_detail(
     let mut context_nuances = Vec::new();
     {
         let word_lower = word.to_lowercase();
-        let mut stmt = dict_conn.prepare(
+        let mut stmt = dict_conn.prepare_cached(
             "SELECT domain, target_term, note FROM domain_terms WHERE direction = ?1 AND source_lower = ?2 ORDER BY domain ASC",
         )?;
         let rows = stmt.query_map(params![direction, word_lower], |r| {
@@ -598,12 +683,6 @@ fn split_domains(raw: &str) -> Vec<String> {
         .collect()
 }
 
-fn escape_like(s: &str) -> String {
-    s.replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -693,10 +772,38 @@ mod tests {
 
             INSERT INTO examples_fts(rowid, source_text, target_text)
             VALUES (1, 'I went to the bank.', 'Tôi đã đến ngân hàng.');
+
+            CREATE INDEX idx_entries_dir_lower ON entries(direction, word_lower);
+            CREATE INDEX idx_entries_dir_ascii ON entries(direction, word_ascii);
             "#,
         )
         .unwrap();
         conn
+    }
+
+    #[test]
+    fn test_prefix_query_uses_btree_index() {
+        let conn = setup_mock_dict_db();
+        let mut stmt = conn
+            .prepare(
+                "EXPLAIN QUERY PLAN SELECT id, word FROM entries WHERE direction = ?1 AND word_lower >= ?2 AND word_lower <= ?3 LIMIT 120",
+            )
+            .unwrap();
+        let upper = prefix_upper_bound("dic");
+        let plans: Vec<String> = stmt
+            .query_map(params!["en_vi", "dic", upper], |r| r.get::<_, String>(3))
+            .unwrap()
+            .flatten()
+            .collect();
+        let joined = plans.join(" | ");
+        assert!(
+            joined.contains("idx_entries_dir_lower"),
+            "Kế hoạch truy vấn phải dùng idx_entries_dir_lower, thực tế: {joined}"
+        );
+        assert!(
+            !joined.contains("SCAN entries"),
+            "Không được full table scan: {joined}"
+        );
     }
 
     #[test]

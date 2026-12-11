@@ -1,5 +1,5 @@
 import { Bookmark, Copy, Check, Globe, Volume2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { api, speakViaWebSpeech } from "../lib/api";
 import {
   DOMAIN_LABELS_VI,
@@ -17,7 +17,7 @@ interface Props {
   onCrossLookup: (word: string) => void;
 }
 
-export function EntrySpecimenSheet({
+export const EntrySpecimenSheet = memo(function EntrySpecimenSheet({
   entry,
   enrichment,
   fontSize,
@@ -449,4 +449,4 @@ export function EntrySpecimenSheet({
       )}
     </article>
   );
-}
+});

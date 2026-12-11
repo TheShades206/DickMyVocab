@@ -6,7 +6,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import {
   type DictionaryStats,
@@ -56,6 +56,12 @@ export function DictionaryView({
   const [searching, setSearching] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const searchSeqRef = useRef(0);
+  const selectedEntryIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    selectedEntryIdRef.current = selectedEntry?.id ?? null;
+  }, [selectedEntry]);
 
   const loadHistory = async () => {
     try {
@@ -92,18 +98,21 @@ export function DictionaryView({
     }
   }, [externalWordTrigger, onConsumeExternalWord]);
 
-  // Tìm kiếm tức thì khi người dùng gõ
+  // Tìm kiếm tức thì khi người dùng gõ (debounce + sequence guard tránh lag & race condition)
   useEffect(() => {
     const q = query.trim();
     if (!q) {
+      searchSeqRef.current += 1;
       setHits([]);
       setSearching(false);
       return;
     }
 
     let cancelled = false;
-    setSearching(true);
+    const seq = ++searchSeqRef.current;
     const timer = setTimeout(async () => {
+      if (cancelled || seq !== searchSeqRef.current) return;
+      setSearching(true);
       try {
         const res = await api.searchDictionary(
           q,
@@ -111,17 +120,23 @@ export function DictionaryView({
           domainFilter === "all" ? undefined : domainFilter,
           28
         );
-        if (cancelled) return;
+        if (cancelled || seq !== searchSeqRef.current) return;
         setHits(res.hits);
         setActiveIndex(0);
-        // Tự động mở kết quả đầu tiên nếu khớp chính xác
-        if (res.hits.length > 0 && res.hits[0].match_kind === "exact") {
+        // Tự động mở kết quả đầu tiên nếu khớp chính xác và chưa mở
+        if (
+          res.hits.length > 0 &&
+          res.hits[0].match_kind === "exact" &&
+          res.hits[0].id !== selectedEntryIdRef.current
+        ) {
           openEntry(res.hits[0], false);
         }
       } finally {
-        if (!cancelled) setSearching(false);
+        if (!cancelled && seq === searchSeqRef.current) {
+          setSearching(false);
+        }
       }
-    }, 90);
+    }, 130);
 
     return () => {
       cancelled = true;
@@ -156,26 +171,30 @@ export function DictionaryView({
     }
   };
 
-  const handleToggleBookmark = async () => {
-    if (!selectedEntry) return;
-    const ipa =
-      selectedEntry.ipa_us || selectedEntry.ipa_uk || selectedEntry.ipa_vi || "";
-    const preview = selectedEntry.senses[0]?.definition ?? "";
-    const bookmarked = await api.toggleBookmark(
-      selectedEntry.id,
-      selectedEntry.word,
-      selectedEntry.direction,
-      ipa,
-      preview
-    );
-    setSelectedEntry({ ...selectedEntry, is_bookmarked: bookmarked });
-  };
+  const handleToggleBookmark = useCallback(async () => {
+    setSelectedEntry((cur) => {
+      if (!cur) return cur;
+      const ipa = cur.ipa_us || cur.ipa_uk || cur.ipa_vi || "";
+      const preview = cur.senses[0]?.definition ?? "";
+      api
+        .toggleBookmark(cur.id, cur.word, cur.direction, ipa, preview)
+        .then((bookmarked) => {
+          setSelectedEntry((latest) =>
+            latest && latest.id === cur.id
+              ? { ...latest, is_bookmarked: bookmarked }
+              : latest
+          );
+        })
+        .catch(() => {});
+      return cur;
+    });
+  }, []);
 
-  const handleCrossLookup = (word: string) => {
+  const handleCrossLookup = useCallback((word: string) => {
     setDirMode("auto");
     setQuery(word);
     inputRef.current?.focus();
-  };
+  }, []);
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Tab") {

@@ -10,6 +10,7 @@ export function QuickLookupWindow() {
   const [entry, setEntry] = useState<EntryDetail | null>(null);
   const [translation, setTranslation] = useState<TranslateResult | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const reqSeqRef = useRef(0);
 
   useEffect(() => {
     api
@@ -46,35 +47,43 @@ export function QuickLookupWindow() {
   useEffect(() => {
     const q = text.trim();
     if (!q) {
+      reqSeqRef.current += 1;
       setHits([]);
       setEntry(null);
       setTranslation(null);
       return;
     }
 
+    let cancelled = false;
+    const seq = ++reqSeqRef.current;
     const isSentence = q.split(/\s+/).length >= 3;
     const timer = setTimeout(async () => {
+      if (cancelled || seq !== reqSeqRef.current) return;
       if (isSentence) {
         setEntry(null);
         setHits([]);
         const tr = await api.translateContext(q, "auto", "auto");
-        setTranslation(tr);
+        if (!cancelled && seq === reqSeqRef.current) setTranslation(tr);
       } else {
         setTranslation(null);
         const res = await api.searchDictionary(q, "auto", undefined, 8);
+        if (cancelled || seq !== reqSeqRef.current) return;
         setHits(res.hits);
         if (res.hits.length > 0) {
           const det = await api.getEntryDetail(res.hits[0].id);
-          setEntry(det);
+          if (!cancelled && seq === reqSeqRef.current) setEntry(det);
         } else {
           setEntry(null);
           const tr = await api.translateContext(q, "auto", "auto");
-          setTranslation(tr);
+          if (!cancelled && seq === reqSeqRef.current) setTranslation(tr);
         }
       }
     }, 160);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [text]);
 
   return (

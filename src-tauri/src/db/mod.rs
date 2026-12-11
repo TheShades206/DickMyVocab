@@ -101,7 +101,7 @@ pub fn open_dict_readonly(path: &Path) -> Result<Connection> {
     )?;
     conn.execute_batch(
         r#"
-        PRAGMA cache_size = -8000;
+        PRAGMA cache_size = -16000;
         PRAGMA mmap_size = 0;
         PRAGMA temp_store = FILE;
         "#,

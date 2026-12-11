@@ -5,9 +5,19 @@ export interface ChangelogEntry {
   highlights: string[];
 }
 
-export const APP_VERSION = "0.3.0";
+export const APP_VERSION = "0.3.1";
 
 export const CHANGELOG_RELEASES: ChangelogEntry[] = [
+  {
+    version: "0.3.1",
+    date: "2026-12-12",
+    title: "Bản vá hiệu năng: Tìm kiếm tức thì, không còn giật lag khi gõ từ",
+    highlights: [
+      "Tối ưu truy vấn SQLite từ quét toàn bảng sang B-tree index range scan (loại bỏ toán tử OR và LIKE gây chậm trên 376.336+ mục từ) và tách truy vấn nghĩa xem trước.",
+      "Chuyển các lệnh tra từ và tải chi tiết mục từ sang luồng bất đồng bộ (spawn_blocking) để không bao giờ chặn giao diện khi gõ nhanh.",
+      "Tối ưu React.memo, debounce tìm kiếm và chống xử lý kết quả cũ đến trễ giúp gõ từ mượt mà tức thì.",
+    ],
+  },
   {
     version: "0.3.0",
     date: "2026-12-11",
